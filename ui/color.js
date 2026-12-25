@@ -137,6 +137,10 @@ function smokeTest() {
     checking(true);
     result.checking = $("update").disabled;
     checking(false);
+    $("settings").click();
+    result.trayDefault = $("closeToTray").checked;
+    result.settingsOpen = $("preferences").open;
+    $("preferences").close();
     result.fonts = fontNames.length;
     result.overflows = [];
     for (let i = 0; i < 4; i++) {

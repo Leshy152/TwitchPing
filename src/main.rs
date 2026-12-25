@@ -20,6 +20,8 @@ mod download;
 mod irc;
 mod model;
 mod platform;
+mod tray;
+use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 #[path = "client.rs"]
 mod update;
 use irc::Line;
@@ -32,6 +34,8 @@ enum EventMsg {
     Error(String),
     Ready,
     WatcherClosed,
+    Tray(&'static str),
+    TrayChoice(i32),
     Update(Result<Option<String>, String>),
 }
 fn poll_html() -> String {
@@ -291,6 +295,13 @@ impl App {
         }
     }
 }
+fn finish(flow: &mut ControlFlow) {
+    *flow = ControlFlow::Exit;
+    // Wake the native message loop even if the last window was hidden.
+    unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::PostQuitMessage(0);
+    }
+}
 fn main() {
     let test = std::env::args().any(|s| s == "--smoke-test");
     let base = if test {
@@ -327,7 +338,13 @@ fn main() {
         status: json!({}),
         proxy: proxy.clone(),
     };
+    let icon = |size| {
+        tao::window::Icon::from_resource(1, Some(tao::dpi::PhysicalSize::new(size, size))).ok()
+    };
+    let start_hidden = std::env::args().any(|s| s == "--tray");
     let win = WindowBuilder::new()
+        .with_window_icon(icon(32))
+        .with_taskbar_icon(icon(64))
         .with_title(format!("Twitch Ping {}", update::VERSION))
         .with_theme(Some(tao::window::Theme::Dark))
         .with_inner_size(LogicalSize::new(
@@ -342,9 +359,15 @@ fn main() {
             790.,
         ))
         .with_min_inner_size(LogicalSize::new(580., 480.))
-        .with_visible(!test)
+        .with_visible(!test && !start_hidden)
         .build(&event_loop)
         .unwrap();
+    let mut tray = (!test).then(|| tray::Tray::new(&win, proxy.clone()));
+    let mut hidden =
+        std::env::args().any(|x| x == "--tray") && tray.as_ref().is_some_and(|t| t.active);
+    if !test && start_hidden && !hidden {
+        win.set_visible(true)
+    }
     let mut context = WebContext::new(Some(base.join("WebView")));
     let pages: Pages = Default::default();
     let obs = serve(pages.clone());
@@ -404,23 +427,110 @@ fn main() {
             }
         }
         match event {
+            Event::LoopDestroyed => {
+                if let Some(icon) = tray.as_mut() {
+                    icon.remove()
+                }
+                return;
+            }
             Event::WindowEvent {
                 window_id,
                 event: WindowEvent::CloseRequested,
                 ..
             } if window_id == win.id() => {
+                if app.cfg["close_to_tray"] == true && tray.as_ref().is_some_and(|t| t.active) {
+                    if let Err(e) = app.save() {
+                        send(&web, "toast", json!(e));
+                        return;
+                    }
+                    hidden = true;
+                    win.set_visible(false);
+                    return;
+                }
                 if let Err(e) = app.save() {
                     rfd::MessageDialog::new()
                         .set_title("Настройки не сохранены")
                         .set_description(e)
                         .show();
                 }
-                *flow = ControlFlow::Exit;
+                if let Some(icon) = tray.as_mut() {
+                    icon.remove()
+                }
+                finish(flow);
                 return;
             }
             Event::UserEvent(msg) => {
                 dirty = true;
                 match msg {
+                    EventMsg::Tray(command) => {
+                        let hide = app.cfg["close_to_tray"] == true;
+                        let choice = match command {
+                            "menu" => tray.as_ref().map_or(0, |t| t.menu(app.connected, hide)),
+                            "restore" => 1,
+                            "recreate" => {
+                                if let Some(t) = tray.as_mut() {
+                                    t.register();
+                                    if !t.active && hidden {
+                                        hidden = false;
+                                        tray::restore(&win);
+                                    }
+                                }
+                                0
+                            }
+                            _ => 0,
+                        };
+                        if choice != 0 {
+                            let _ = proxy.send_event(EventMsg::TrayChoice(choice));
+                        }
+                    }
+                    EventMsg::TrayChoice(choice) => {
+                        let hide = app.cfg["close_to_tray"] == true;
+                        match choice {
+                            1 | 3 | 5 => {
+                                hidden = false;
+                                tray::restore(&win);
+                                if choice == 3 {
+                                    send(&web, "openSettings", V::Null)
+                                }
+                                if choice == 5 {
+                                    let _ =
+                                        proxy.send_event(EventMsg::Action(json!({"cmd":"check"})));
+                                }
+                            }
+                            2 => {
+                                if let Err(e) =
+                                    app.action(json!({"cmd":"toggle"}), t, &web, &win, obs)
+                                {
+                                    hidden = false;
+                                    tray::restore(&win);
+                                    send(&web, "toast", json!(e))
+                                }
+                            }
+                            4 => {
+                                app.cfg["close_to_tray"] = json!(!hide);
+                                send(&web, "trayChanged", json!(!hide));
+                                if let Err(e) = app.save() {
+                                    hidden = false;
+                                    tray::restore(&win);
+                                    send(&web, "toast", json!(e))
+                                }
+                            }
+                            6 => {
+                                if let Err(e) = app.save() {
+                                    hidden = false;
+                                    tray::restore(&win);
+                                    send(&web, "toast", json!(e))
+                                } else {
+                                    if let Some(icon) = tray.as_mut() {
+                                        icon.remove()
+                                    }
+                                    finish(flow);
+                                    return;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
                     EventMsg::Action(v) => {
                         if test && v["cmd"] == "done" {
                             let mut report = v;
@@ -528,10 +638,13 @@ fn main() {
                         monitor
                             .as_mut()
                             .ok_or_else(|| "Апдейтер отключён".to_string())?
-                            .apply(app.connected)
+                            .apply(app.connected, hidden)
                     }) {
                         Ok(()) => {
-                            *flow = ControlFlow::Exit;
+                            if let Some(icon) = tray.as_mut() {
+                                icon.remove()
+                            }
+                            finish(flow);
                             return;
                         }
                         Err(e) => {

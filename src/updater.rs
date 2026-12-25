@@ -53,7 +53,7 @@ fn launcher(exe: &std::path::Path) -> Result<(), String> {
         }
     }
     if !exe.is_file() {
-        return Err("Распакуйте TwitchPing.exe и TwitchPingUpdater.exe в одну папку.".into());
+        return Err("Не найден TwitchPing.exe. Запустите установщик Twitch Ping повторно.".into());
     }
     std::process::Command::new(exe)
         .current_dir(exe.parent().unwrap())
@@ -85,7 +85,7 @@ fn watch(exe: &std::path::Path, current: &str) -> Result<(), String> {
     let handle = event as usize;
     thread::spawn(move || {
         while unsafe { WaitForSingleObject(handle as _, u32::MAX) } == 0 {
-            if signal.send("check".into()).is_err() {
+            if signal.send("restore".into()).is_err() {
                 break;
             }
         }
@@ -111,10 +111,21 @@ fn watch(exe: &std::path::Path, current: &str) -> Result<(), String> {
             Err(_) => return Ok(()),
         };
         match command.as_str() {
-            "apply" | "reconnect" if pending => {
+            "restore" => {
+                let mut out = std::io::stdout().lock();
+                writeln!(out, "restore")
+                    .and_then(|_| out.flush())
+                    .map_err(err)?;
+            }
+            "apply" | "reconnect" | "apply-tray" | "reconnect-tray" if pending => {
                 // Let the old GUI finish saving and release its executable first.
                 thread::sleep(Duration::from_millis(500));
-                let result = update::install(exe, command == "reconnect", current);
+                let result = update::install(
+                    exe,
+                    command.starts_with("reconnect"),
+                    command.ends_with("-tray"),
+                    current,
+                );
                 if let Err(reason) = result {
                     let _ = std::process::Command::new(exe).spawn();
                     rfd::MessageDialog::new()

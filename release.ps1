@@ -22,11 +22,13 @@ node sign.mjs $KeyFile
 if($LASTEXITCODE){throw 'Signing failed'}
 cargo test --locked --release signed_fixture -- --ignored
 if($LASTEXITCODE){throw 'Signature failed'}
-Compress-Archive -Path TwitchPing.exe,TwitchPingUpdater.exe,WebView2Loader.dll,WebView2,README.md -DestinationPath TwitchPing-Windows-x64.zip -Force
+$compiler=if($env:ISCC){$env:ISCC}else{(Get-Command ISCC.exe).Source}
+& $compiler /Q "/DAppVersion=$version" setup.iss
+if($LASTEXITCODE -or !(Test-Path TwitchPing-Setup.exe)){throw 'Installer build failed'}
 if($Publish){
     if(git status --porcelain){throw 'Commit your changes before publishing'}
     $commit=git rev-parse HEAD
-    gh release create "v$version" TwitchPing-Windows-x64.zip TwitchPing.exe twitchping.json --repo Leshy152/TwitchPing --target $commit --title "Twitch Ping $version" --generate-notes --latest
+    gh release create "v$version" TwitchPing-Setup.exe TwitchPing.exe twitchping.json --repo Leshy152/TwitchPing --target $commit --title "Twitch Ping $version" --generate-notes --latest
     if($LASTEXITCODE){throw 'Release failed'}
     cargo test --locked --release published_release -- --ignored
 }

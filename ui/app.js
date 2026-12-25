@@ -166,6 +166,13 @@ function copyUrl(b) {
   el.select();
   toast(document.execCommand("copy") ? "Ссылка скопирована" : "Нажмите Ctrl+C");
 }
+function openSettings() {
+  if (!$("preferences").open) $("preferences").showModal();
+}
+function trayChanged(value) {
+  cfg.close_to_tray = value;
+  paint($("closeToTray"));
+}
 function init(data) {
   cfg = data.cfg;
   defaults = data.defaults;
@@ -396,6 +403,7 @@ function init(data) {
   $$("button.urlButton").forEach((b) => (b.disabled = !obs));
   devices(data);
   bind();
+  $("closeToTray").addEventListener("change", () => act("save"));
   sync();
   tab(0);
   channels();

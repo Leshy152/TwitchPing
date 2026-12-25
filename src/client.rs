@@ -34,7 +34,9 @@ fn helper() -> Result<PathBuf, String> {
         }
     }
     if !path.is_file() {
-        return Err("Не найден TwitchPingUpdater.exe. Распакуйте ZIP целиком.".into());
+        return Err(
+            "Не найден TwitchPingUpdater.exe. Запустите установщик Twitch Ping повторно.".into(),
+        );
     }
     Ok(path)
 }
@@ -46,8 +48,13 @@ impl Monitor {
             .and_then(|_| self.0.flush())
             .map_err(err)
     }
-    pub fn apply(&mut self, connected: bool) -> Result<(), String> {
-        self.send(if connected { "reconnect" } else { "apply" })
+    pub fn apply(&mut self, connected: bool, hidden: bool) -> Result<(), String> {
+        self.send(match (connected, hidden) {
+            (true, true) => "reconnect-tray",
+            (false, true) => "apply-tray",
+            (true, false) => "reconnect",
+            _ => "apply",
+        })
     }
 }
 pub fn monitor(proxy: Proxy) -> Result<Monitor, String> {
@@ -62,6 +69,10 @@ pub fn monitor(proxy: Proxy) -> Result<Monitor, String> {
     let output = child.stdout.take().ok_or("Апдейтер не отвечает")?;
     thread::spawn(move || {
         for line in BufReader::new(output).lines().map_while(Result::ok) {
+            if line == "restore" {
+                let _ = proxy.send_event(EventMsg::Tray("restore"));
+                continue;
+            }
             let result = serde_json::from_str::<V>(&line)
                 .map_err(err)
                 .and_then(|message| {

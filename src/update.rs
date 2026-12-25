@@ -42,7 +42,15 @@ fn check_file(data: &[u8], v: &V) -> Result<(), String> {
     Ok(())
 }
 fn releases() -> Result<V, String> {
-    let data = download(&format!("{FEED}/latest/download/twitchping.json"), 8192)?;
+    // Avoid stale redirect caches when a daily check follows a new release.
+    let check = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let data = download(
+        &format!("{FEED}/latest/download/twitchping.json?check={check}"),
+        8192,
+    )?;
     serde_json::from_slice(&data).map_err(err)
 }
 fn fetch(v: &V) -> Result<Vec<u8>, String> {
@@ -64,7 +72,7 @@ pub fn check(exe: &Path, current: &str) -> Result<Option<String>, String> {
     fs::write(exe.with_extension("patch.json"), v.to_string()).map_err(err)?;
     Ok(Some(ver))
 }
-pub fn install(exe: &Path, reconnect: bool, current: &str) -> Result<(), String> {
+pub fn install(exe: &Path, reconnect: bool, hidden: bool, current: &str) -> Result<(), String> {
     let v: V = serde_json::from_slice(&fs::read(exe.with_extension("patch.json")).map_err(err)?)
         .map_err(err)?;
     if version(&verify(&v)?)? <= version(current)? {
@@ -86,6 +94,9 @@ pub fn install(exe: &Path, reconnect: bool, current: &str) -> Result<(), String>
     cmd.arg("--smoke-test")
         .current_dir(exe.parent().unwrap())
         .creation_flags(0x08000000);
+    if hidden {
+        cmd.arg("--tray");
+    }
     if reconnect {
         cmd.arg("--reconnect");
     }
@@ -126,7 +137,7 @@ mod tests {
         fs::write(&exe, b"old").unwrap();
         fs::copy("TwitchPing.exe", exe.with_extension("pending")).unwrap();
         fs::copy("twitchping.json", exe.with_extension("patch.json")).unwrap();
-        install(&exe, false, "1.0.0").unwrap();
+        install(&exe, false, false, "1.0.0").unwrap();
         assert_eq!(fs::read(exe.with_extension("bak")).unwrap(), b"old");
         let result = folder.join("smoke/result.json");
         for _ in 0..100 {
@@ -141,6 +152,8 @@ mod tests {
         assert_eq!(report["result"]["frame"], 2);
         let ui = &report["result"];
         assert!(ui["fonts"].as_u64().unwrap() > 0);
+        assert_eq!(ui["settingsOpen"], true);
+        assert_eq!(ui["trayDefault"], true);
         assert_eq!(ui["update"], "Обновить");
         assert_eq!(ui["version"], format!("v{VERSION}"));
         assert_eq!(ui["bound"], true);

@@ -448,6 +448,20 @@ footer button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#settings {
+  padding: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#preferences {
+  width: 400px;
+}
+@media (max-width: 700px) {
+  footer {
+    gap: 9px;
+  }
+}
 #update {
   display: inline-flex;
   align-items: center;
