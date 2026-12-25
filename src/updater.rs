@@ -25,6 +25,8 @@ fn string(v: &V) -> &str {
 }
 mod update;
 
+const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
 fn app() -> Result<PathBuf, String> {
     Ok(std::env::current_exe()
         .map_err(err)?
@@ -103,7 +105,7 @@ fn watch(exe: &std::path::Path, current: &str) -> Result<(), String> {
             pending = matches!(result, Ok(Some(_)));
             report(result)?;
         }
-        let command = match rx.recv_timeout(Duration::from_secs(60)) {
+        let command = match rx.recv_timeout(CHECK_INTERVAL) {
             Ok(v) => v,
             Err(mpsc::RecvTimeoutError::Timeout) => continue,
             Err(_) => return Ok(()),
@@ -125,6 +127,15 @@ fn watch(exe: &std::path::Path, current: &str) -> Result<(), String> {
             "quit" => return Ok(()),
             _ => {}
         }
+    }
+}
+#[test]
+fn daily_interval_allows_immediate_commands() {
+    assert_eq!(CHECK_INTERVAL.as_secs(), 86_400);
+    let (tx, rx) = mpsc::channel();
+    for cmd in ["check", "apply", "quit"] {
+        tx.send(cmd).unwrap();
+        assert_eq!(rx.recv_timeout(CHECK_INTERVAL).unwrap(), cmd);
     }
 }
 fn main() {

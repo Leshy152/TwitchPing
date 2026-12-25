@@ -1,6 +1,6 @@
 [package]
 name="twitch-ping"
-version="1.1.0"
+version="1.1.1"
 default-run="TwitchPing"
 edition="2024"
 
