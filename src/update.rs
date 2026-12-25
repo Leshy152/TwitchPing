@@ -1,48 +1,12 @@
 use super::*;
 use ed25519_dalek::{Signature, VerifyingKey};
-use sha2::{Digest, Sha256};
-use std::{os::windows::process::CommandExt, path::Path, process::Command};
+
+#[cfg(test)]
+use std::os::windows::process::CommandExt;
+use std::{path::Path, process::Command};
+#[cfg(test)]
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const FEED: &str = "https://github.com/Leshy152/TwitchPing/releases";
-pub fn tool(name: &str) -> Command {
-    let mut cmd = Command::new(
-        PathBuf::from(std::env::var_os("SystemRoot").unwrap())
-            .join("System32")
-            .join(name),
-    );
-    cmd.creation_flags(0x08000000);
-    cmd
-}
-pub fn download(url: &str, max: usize) -> Result<Vec<u8>, String> {
-    let result = tool("curl.exe")
-        .args([
-            "-q",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "-fsSL",
-            "--max-redirs",
-            "5",
-            "--connect-timeout",
-            "10",
-            "--max-time",
-            "120",
-            "--max-filesize",
-            &max.to_string(),
-            url,
-        ])
-        .output()
-        .map_err(err)?;
-    if result.status.success() && result.stdout.len() <= max {
-        Ok(result.stdout)
-    } else {
-        Err("Загрузка недоступна".into())
-    }
-}
-pub fn digest(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
-}
 fn version(s: &str) -> Result<[u32; 3], String> {
     s.split('.')
         .map(|x| x.parse().map_err(err))
@@ -90,49 +54,17 @@ fn fetch(v: &V) -> Result<Vec<u8>, String> {
     check_file(&data, v)?;
     Ok(data)
 }
-fn check() -> Result<Option<String>, String> {
+pub fn check(exe: &Path, current: &str) -> Result<Option<String>, String> {
     let v = releases()?;
     let ver = verify(&v)?;
-    if version(&ver)? <= version(VERSION)? {
+    if version(&ver)? <= version(current)? {
         return Ok(None);
     }
-    let exe = std::env::current_exe().map_err(err)?;
     fs::write(exe.with_extension("pending"), fetch(&v)?).map_err(err)?;
     fs::write(exe.with_extension("patch.json"), v.to_string()).map_err(err)?;
     Ok(Some(ver))
 }
-pub fn monitor(proxy: Proxy) -> std::sync::mpsc::SyncSender<()> {
-    let (tx, rx) = std::sync::mpsc::sync_channel(1);
-    thread::spawn(move || {
-        loop {
-            let found = check();
-            let done = matches!(found, Ok(Some(_)));
-            if proxy.send_event(EventMsg::Update(found)).is_err() || done {
-                break;
-            }
-            if matches!(
-                rx.recv_timeout(Duration::from_secs(60)),
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
-            ) {
-                break;
-            }
-        }
-    });
-    tx
-}
-pub fn launch(connected: bool) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(err)?;
-    let helper = exe.with_file_name("TwitchPingUpdater.exe");
-    fs::copy(&exe, &helper).map_err(err)?;
-    let mut cmd = Command::new(helper);
-    cmd.arg("--apply-patch");
-    if connected {
-        cmd.arg("--reconnect");
-    }
-    cmd.spawn().map_err(err)?;
-    Ok(())
-}
-fn install(exe: &Path, reconnect: bool, current: &str) -> Result<(), String> {
+pub fn install(exe: &Path, reconnect: bool, current: &str) -> Result<(), String> {
     let v: V = serde_json::from_slice(&fs::read(exe.with_extension("patch.json")).map_err(err)?)
         .map_err(err)?;
     if version(&verify(&v)?)? <= version(current)? {
@@ -159,27 +91,11 @@ fn install(exe: &Path, reconnect: bool, current: &str) -> Result<(), String> {
     }
     if let Err(e) = cmd.spawn() {
         fs::rename(&backup, exe).map_err(err)?;
-        let _ = Command::new(exe).spawn();
+
         return Err(err(e));
     }
     let _ = fs::remove_file(exe.with_extension("patch.json"));
     Ok(())
-}
-pub fn bootstrap() -> bool {
-    if std::env::args().any(|x| x == "--apply-patch") {
-        let exe = std::env::current_exe()
-            .unwrap()
-            .with_file_name("TwitchPing.exe");
-        thread::sleep(Duration::from_millis(500));
-        if let Err(e) = install(&exe, std::env::args().any(|x| x == "--reconnect"), VERSION) {
-            rfd::MessageDialog::new()
-                .set_title("Обновление не установлено")
-                .set_description(e)
-                .show();
-        }
-        return true;
-    }
-    false
 }
 #[cfg(test)]
 mod tests {

@@ -16,9 +16,11 @@ use tao::{
 };
 use wry::{WebContext, WebView, WebViewBuilder};
 mod audio;
+mod download;
 mod irc;
 mod model;
 mod platform;
+#[path = "client.rs"]
 mod update;
 use irc::Line;
 use model::*;
@@ -29,6 +31,7 @@ enum EventMsg {
     Network(String, Arc<AtomicBool>, Line),
     Error(String),
     Ready,
+    WatcherClosed,
     Update(Result<Option<String>, String>),
 }
 fn poll_html() -> String {
@@ -289,9 +292,6 @@ impl App {
     }
 }
 fn main() {
-    if update::bootstrap() {
-        return;
-    }
     let test = std::env::args().any(|s| s == "--smoke-test");
     let base = if test {
         std::env::current_dir().unwrap().join("smoke")
@@ -446,7 +446,10 @@ fn main() {
                                     x.file_name()
                                         .is_some_and(|x| x.eq_ignore_ascii_case("TwitchPing.exe"))
                                 }) {
-                                    monitor = Some(update::monitor(proxy.clone()));
+                                    match update::monitor(proxy.clone()) {
+                                        Ok(w) => monitor = Some(w),
+                                        Err(e) => send(&web, "toast", json!(e)),
+                                    }
                                 }
                             }
                             send(&web, "updateLabel", json!(version));
@@ -460,21 +463,19 @@ fn main() {
                                     "toast",
                                     json!("Патч загружен. Установка после голосования."),
                                 );
-                            } else if let Some(tx) = &monitor {
-                                if matches!(
-                                    tx.try_send(()),
-                                    Err(std::sync::mpsc::TrySendError::Disconnected(_))
-                                ) {
-                                    monitor = Some(update::monitor(proxy.clone()));
-                                }
-                                requested = true;
-                                send(&web, "checking", json!(true))
                             } else {
-                                send(
-                                    &web,
-                                    "toast",
-                                    json!("Запустите TwitchPing.exe из распакованной папки"),
-                                )
+                                let result = match monitor.as_mut() {
+                                    Some(tx) => tx.send("check"),
+                                    None => update::monitor(proxy.clone())
+                                        .map(|watcher| monitor = Some(watcher)),
+                                };
+                                match result {
+                                    Ok(()) => {
+                                        requested = true;
+                                        send(&web, "checking", json!(true))
+                                    }
+                                    Err(e) => send(&web, "toast", json!(e)),
+                                }
                             }
                         }
                         if let Err(e) = app.action(v, t, &web, &win, obs) {
@@ -484,6 +485,17 @@ fn main() {
                     EventMsg::Network(c, k, l) => app.network(c, k, l, t),
                     EventMsg::Error(e) => send(&web, "toast", json!(e)),
                     EventMsg::Ready => {}
+                    EventMsg::WatcherClosed => {
+                        monitor = None;
+                        pending = false;
+                        requested = false;
+                        send(&web, "checking", json!(false));
+                        send(
+                            &web,
+                            "updateLabel",
+                            json!(format!("{version} · апдейтер остановлен")),
+                        );
+                    }
                     EventMsg::Update(result) => {
                         let label = match result {
                             Ok(Some(v)) => {
@@ -512,7 +524,12 @@ fn main() {
             Event::MainEventsCleared => {
                 if pending && !app.poll.active {
                     pending = false;
-                    match app.save().and_then(|_| update::launch(app.connected)) {
+                    match app.save().and_then(|_| {
+                        monitor
+                            .as_mut()
+                            .ok_or_else(|| "Апдейтер отключён".to_string())?
+                            .apply(app.connected)
+                    }) {
                         Ok(()) => {
                             *flow = ControlFlow::Exit;
                             return;

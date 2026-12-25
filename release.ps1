@@ -5,7 +5,11 @@ Set-Location $PSScriptRoot
 $meta=cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
 $version=$meta.packages[0].version
 $target=Join-Path $meta.target_directory 'release'
-cargo build --locked --release
+cargo build --locked --release --bin TwitchPingUpdater
+if($LASTEXITCODE){throw 'Updater build failed'}
+Copy-Item -LiteralPath (Join-Path $target TwitchPingUpdater.exe) -Destination .
+$env:TWITCHPING_UPDATER=(Resolve-Path .\TwitchPingUpdater.exe).Path
+cargo build --locked --release --bin TwitchPing --features bundle-updater
 if($LASTEXITCODE){throw 'Build failed'}
 $loader=Get-ChildItem -Path $target -Recurse -Filter WebView2Loader.dll | Where-Object FullName -Like '*\out\x64\WebView2Loader.dll' | Select-Object -First 1
 if(!$loader){throw 'WebView2Loader.dll not found'}
@@ -18,7 +22,7 @@ node sign.mjs $KeyFile
 if($LASTEXITCODE){throw 'Signing failed'}
 cargo test --locked --release signed_fixture -- --ignored
 if($LASTEXITCODE){throw 'Signature failed'}
-Compress-Archive -Path TwitchPing.exe,WebView2Loader.dll,WebView2,README.md -DestinationPath TwitchPing-Windows-x64.zip -Force
+Compress-Archive -Path TwitchPing.exe,TwitchPingUpdater.exe,WebView2Loader.dll,WebView2,README.md -DestinationPath TwitchPing-Windows-x64.zip -Force
 if($Publish){
     if(git status --porcelain){throw 'Commit your changes before publishing'}
     $commit=git rev-parse HEAD
