@@ -3,7 +3,6 @@ const $ = (id) => document.getElementById(id),
 let cfg,
   defaults,
   obs,
-  monitors,
   lastPoll,
   connected = false,
   statuses = {},
@@ -81,14 +80,12 @@ function fields(scope, entries) {
           "</select>";
       else if (type === "monitor")
         html = '<select id="monitor"' + attr + "></select>";
-      else
+      else if (type === "font")
         html =
-          "<input" +
+          '<button class="fontButton" aria-haspopup="listbox" aria-controls="fontList" aria-expanded="false"' +
           attr +
-          (type === "font"
-            ? ' list="fonts" maxlength="128"'
-            : ' maxlength="' + (a || 500) + '"') +
-          ">";
+          "><span></span></button>";
+      else html = "<input" + attr + ' maxlength="' + (a || 500) + '">';
       return '<div class="field"><span>' + label + "</span>" + html + "</div>";
     })
     .join("");
@@ -153,7 +150,7 @@ function links(poll = false) {
   return (
     '<article><div class="row between"><h3>Источник OBS</h3>' +
     btn("Открыть", "act('open',{poll:" + poll + "})", "link urlButton") +
-    '</div><div class="row" style="margin-top:10px"><input readonly value="http://127.0.0.1:18765/' +
+    '</div><div class="row urlRow"><input readonly value="http://127.0.0.1:18765/' +
     (poll ? "poll" : "overlay") +
     '">' +
     btn("Копировать", "copyUrl(this)", "urlButton") +
@@ -367,7 +364,7 @@ function init(data) {
       ),
     ) +
     btn("Сбросить голосование", "resetGroup('poll')", "link", "pollReset") +
-    '</div><aside><article><h3 id="pollTitle">Предпросмотр</h3><iframe id="voteFrame"></iframe></article>' +
+    '</div><aside><article><h3 id="pollTitle">Предпросмотр</h3><iframe title="Предпросмотр голосования" id="voteFrame"></iframe></article>' +
     links(true) +
     "</aside></section>" +
     '<section class="single"><article><h3>Дополнительные каналы</h3><p>До 9 каналов помимо основного. Один зритель имеет один голос во всех чатах.</p><div class="row"><input id="newChannel" placeholder="Логин или ссылка Twitch">' +
@@ -381,6 +378,10 @@ function init(data) {
     a(sw("vote_all_channels", "Принимать голоса со всех включённых каналов")) +
     "</article></section>";
   $("voteFrame").onload = () => {
+    const frame = $("voteFrame"),
+      doc = frame.contentDocument;
+    doc.documentElement.classList.add("embedded");
+    new ResizeObserver(() => fitPoll()).observe(doc.body);
     frameReady = true;
     pollPreview();
   };
@@ -399,13 +400,12 @@ function init(data) {
   tab(0);
   channels();
   new ResizeObserver(() => {
-
     preview();
   }).observe($("scene"));
   if (window.smoke) setTimeout(smokeTest, 600);
 }
 function devices(d) {
-  $("fonts").replaceChildren(...d.fonts.map((x) => new Option(x, x)));
+  setFonts(d.fonts);
   $("monitor").replaceChildren(
     new Option("Основной", ""),
     ...d.monitors.map(([id, n]) => new Option(n, id)),
@@ -423,7 +423,10 @@ function put(key, v) {
 function paint(el) {
   const val = get(el.dataset.key);
   if (el.type === "checkbox") el.checked = val;
-  else if (el.classList.contains("swatch")) {
+  else if (el.classList.contains("fontButton")) {
+    el.firstChild.textContent = val;
+    el.title = val;
+  } else if (el.classList.contains("swatch")) {
     el.firstChild.style.background = val;
     el.lastChild.textContent = val.toUpperCase();
   } else el.value = Array.isArray(val) ? val.join("\n") : val;
@@ -441,7 +444,8 @@ function changed() {
 function bind() {
   for (const el of $$("[data-key]")) {
     const key = el.dataset.key;
-    if (el.classList.contains("swatch")) el.onclick = () => pick(key);
+    if (el.classList.contains("fontButton")) el.onclick = () => openFonts(el);
+    else if (el.classList.contains("swatch")) el.onclick = () => pick(key);
     else
       el.oninput = () => {
         let value = el.type === "checkbox" ? el.checked : el.value;
@@ -605,6 +609,20 @@ function showPoll(s) {
   $("stop").disabled = !s.active;
   pollPreview();
 }
+function fitPoll() {
+  const frame = $("voteFrame");
+  if (!frameReady || !frame.clientWidth) return;
+  const height = Math.ceil(
+    frame.contentDocument.body.getBoundingClientRect().height,
+  );
+  if (height > 0 && frame.clientHeight !== height)
+    frame.style.height = height + "px";
+  const aside = frame.closest("aside");
+  aside.classList.toggle(
+    "tall",
+    aside.offsetHeight > document.querySelector("main").clientHeight - 38,
+  );
+}
 function pollPreview() {
   if (!frameReady || !cfg || !$("voteFrame").contentWindow.render) return;
   const p = cfg.voting,
@@ -637,6 +655,7 @@ function pollPreview() {
     show_web: p.show_app,
     show_answers: exists && p.show_answers,
   });
+  fitPoll();
 }
 function preview() {
   if (!cfg || !$("scene").clientWidth) return;
@@ -663,4 +682,3 @@ function preview() {
   $("scale").textContent =
     "Масштаб " + Math.round(k * 100) + "%  ·  " + s.width + " px";
 }
-

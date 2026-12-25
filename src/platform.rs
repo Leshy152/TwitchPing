@@ -37,6 +37,60 @@ pub fn sample_screen() -> Option<String> {
     }
     None
 }
+// DirectWrite includes user-installed families and localized face names, including
+// names longer than the 31 UTF-16 code units available in a GDI LOGFONT.
+fn directwrite_fonts(out: &mut Vec<String>) -> windows::core::Result<()> {
+    use windows::Win32::Graphics::DirectWrite::*;
+    fn collect(names: IDWriteLocalizedStrings, out: &mut Vec<String>) {
+        unsafe {
+            for i in 0..names.GetCount() {
+                let Ok(len) = names.GetStringLength(i) else {
+                    continue;
+                };
+                let mut name = vec![0u16; len as usize + 1];
+                if names.GetString(i, &mut name).is_ok() {
+                    out.push(String::from_utf16_lossy(&name[..len as usize]));
+                }
+            }
+        }
+    }
+    unsafe {
+        let factory: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+        let mut collection = None;
+        factory.GetSystemFontCollection(&mut collection, true)?;
+        let Some(collection) = collection else {
+            return Ok(());
+        };
+        for i in 0..collection.GetFontFamilyCount() {
+            let Ok(family) = collection.GetFontFamily(i) else {
+                continue;
+            };
+            if let Ok(names) = family.GetFamilyNames() {
+                collect(names, out)
+            }
+            for j in 0..family.GetFontCount() {
+                let Ok(face) = family.GetFont(j) else {
+                    continue;
+                };
+                let mut names = None;
+                let mut exists = Default::default();
+                if face
+                    .GetInformationalStrings(
+                        DWRITE_INFORMATIONAL_STRING_FULL_NAME,
+                        &mut names,
+                        &mut exists,
+                    )
+                    .is_ok()
+                {
+                    if let Some(names) = names {
+                        collect(names, out)
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
 pub fn fonts() -> Vec<String> {
     unsafe extern "system" fn add(
         lf: *const LOGFONTW,
@@ -62,8 +116,10 @@ pub fn fonts() -> Vec<String> {
         EnumFontFamiliesW(dc, std::ptr::null(), Some(add), &mut out as *mut _ as isize);
         ReleaseDC(std::ptr::null_mut(), dc);
     }
-    out.sort();
-    out.dedup();
+    let _ = directwrite_fonts(&mut out);
+    out.retain(|name| !name.trim().is_empty() && !name.starts_with('@'));
+    out.sort_by_cached_key(|name| name.to_lowercase());
+    out.dedup_by(|a, b| a.to_lowercase() == b.to_lowercase());
     out
 }
 pub fn monitors(win: &Window) -> V {
@@ -168,7 +224,7 @@ pub fn serve(pages: Pages) -> bool {
         for req in server.incoming_requests() {
             let (body, mime) = match req.url() {
                 "/" | "/overlay" => (html.clone(), "text/html"),
-                "/poll" => (POLL.into(), "text/html"),
+                "/poll" => (poll_html(), "text/html"),
                 "/state" | "/poll/state" => (
                     pages.read().unwrap()[usize::from(req.url() == "/poll/state")].clone(),
                     "application/json",

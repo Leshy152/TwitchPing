@@ -12,7 +12,7 @@ function renderChat(stack, s, list, preview = false) {
     maxWidth: preview ? "none" : "calc(100% - " + 2 * m + "px)",
     maxHeight: preview ? "none" : "calc(100% - " + 2 * m + "px)",
     gap: px(s.gap),
-    fontFamily: JSON.stringify(s.font_family) + ",sans-serif",
+    fontFamily: fontStack(s.font_family),
     fontSize: px(s.font_size),
     fontWeight: s.weight,
     color: s.text_color,

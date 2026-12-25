@@ -4,10 +4,14 @@
 <header><strong><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#294fb7"/><path d="M7 17h4l3-8 5 16 3-8h5" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Twitch Ping</strong><div class="row"><span id="dot"></span><input id="channel" placeholder="Канал или ссылка Twitch" aria-label="Основной канал"><button id="connect" class="primary">Подключиться</button></div></header>
 <nav></nav>
 <main></main>
-<footer><span id="state">Не подключено</span><button id="version" title="Проверить обновления">v1.0.0</button><button id="save">Сохранить</button></footer>
+<footer><span id="state">Не подключено</span><button id="version" title="Проверить обновления">v1.0.1</button><button id="save">Сохранить</button></footer>
 <div id="toast" hidden></div>
 <dialog id="picker"></dialog><dialog id="confirmBox"><h3>Очистить результаты?</h3><p>Все голоса текущего опроса будут удалены.</p><div class="row"><button onclick="this.closest('dialog').close()">Отмена</button><button class="primary" onclick="act('reset');this.closest('dialog').close()">Очистить</button></div></dialog>
-<datalist id="fonts"></datalist>
+<div id="fontMenu" hidden>
+  <input type="search" id="fontSearch" aria-label="Поиск шрифта" role="combobox" aria-expanded="true" aria-controls="fontList" autocomplete="off" placeholder="Найти шрифт или ввести название" maxlength="128">
+  <div id="fontList" role="listbox" aria-label="Установленные шрифты"></div>
+  <div class="row between"><small id="fontCount"></small><button class="link" id="reloadFonts">Обновить</button></div>
+</div>
 <script>/*TEST*/
 /*CHAT*/
 /*APP*/

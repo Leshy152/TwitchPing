@@ -31,8 +31,14 @@ enum EventMsg {
     Ready,
     Update(Result<Option<String>, String>),
 }
-const POLL: &str = include_str!("../ui/poll.html");
-const CHAT: &str = include_str!("../ui/chat.js");
+fn poll_html() -> String {
+    include_str!("../ui/poll.html").replace("/*FONT_FACE*/", include_str!("../ui/font-face.js"))
+}
+const CHAT: &str = concat!(
+    include_str!("../ui/font-face.js"),
+    "\n",
+    include_str!("../ui/chat.js")
+);
 fn overlay() -> String {
     include_str!("../ui/overlay.html").replace("/*CHAT*/", CHAT)
 }
@@ -120,7 +126,7 @@ impl App {
             "ready" => send(
                 web,
                 "init",
-                json!({"cfg":s,"defaults":defaults(),"fonts":fonts(),"monitors":monitors(win),"poll":POLL,"obs":obs}),
+                json!({"cfg":s,"defaults":defaults(),"fonts":fonts(),"monitors":monitors(win),"poll":poll_html(),"obs":obs}),
             ),
             "eyedrop" => {
                 let proxy = self.proxy.clone();
@@ -324,7 +330,17 @@ fn main() {
     let win = WindowBuilder::new()
         .with_title("Twitch Ping")
         .with_theme(Some(tao::window::Theme::Dark))
-        .with_inner_size(LogicalSize::new(1080., 790.))
+        .with_inner_size(LogicalSize::new(
+            if test {
+                std::env::var("TWITCHPING_TEST_WIDTH")
+                    .ok()
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .unwrap_or(1080.)
+            } else {
+                1080.
+            },
+            790.,
+        ))
         .with_min_inner_size(LogicalSize::new(580., 480.))
         .with_visible(!test)
         .build(&event_loop)
@@ -335,7 +351,14 @@ fn main() {
     let html = include_str!("../ui/index.html")
         .replace("/*STYLE*/", include_str!("../ui/style.css"))
         .replace("/*CHAT*/", CHAT)
-        .replace("/*APP*/", include_str!("../ui/app.js"))
+        .replace(
+            "/*APP*/",
+            concat!(
+                include_str!("../ui/app.js"),
+                "\n",
+                include_str!("../ui/fonts.js")
+            ),
+        )
         .replace(
             "/*COLOR*/",
             concat!(

@@ -210,7 +210,7 @@ mod tests {
         fs::write(&exe, b"old").unwrap();
         fs::copy("TwitchPing.exe", exe.with_extension("pending")).unwrap();
         fs::copy("twitchping.json", exe.with_extension("patch.json")).unwrap();
-        install(&exe, false, "0.9.9").unwrap();
+        install(&exe, false, "1.0.0").unwrap();
         assert_eq!(fs::read(exe.with_extension("bak")).unwrap(), b"old");
         let result = folder.join("smoke/result.json");
         for _ in 0..100 {
@@ -223,6 +223,18 @@ mod tests {
         assert_eq!(report["chat"], 3);
         assert_eq!(report["result"]["demo"], 6);
         assert_eq!(report["result"]["frame"], 2);
+        let ui = &report["result"];
+        assert!(ui["fonts"].as_u64().unwrap() > 0);
+        assert_eq!(ui["fonts"], ui["all0"]);
+        assert_eq!(ui["fonts"], ui["all2"]);
+        assert_eq!(ui["selected0"], "Segoe UI");
+        assert_eq!(ui["selected2"], "Segoe UI");
+        assert_eq!(ui["overflows"], json!([]));
+        assert_eq!(ui["pollOverflow"], 0);
+        assert_eq!(ui["pollBackground"], "rgb(29, 31, 38)");
+        for tab in 0..4 {
+            assert_eq!(ui[format!("tab{tab}")], 0);
+        }
     }
     #[test]
     #[ignore]

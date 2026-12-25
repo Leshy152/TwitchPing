@@ -131,8 +131,45 @@ function pick(key) {
 function smokeTest() {
   try {
     const result = { width: innerWidth, height: innerHeight, obs };
+    result.fonts = fontNames.length;
+    result.overflows = [];
     for (let i = 0; i < 4; i++) {
       tab(i);
+      $$("main>section:not([hidden]) details").forEach((d) => (d.open = true));
+      for (const button of $$("button")) {
+        if (
+          button.offsetWidth &&
+          (button.scrollWidth > button.clientWidth + 1 ||
+            button.getBoundingClientRect().right > innerWidth + 1)
+        )
+          result.overflows.push(button.textContent);
+      }
+      if (i === 0 || i === 2) {
+        const fc = document.querySelector(
+          "main>section:not([hidden]) .fontButton",
+        );
+        fc.scrollIntoView({ block: "center" });
+        openFonts(fc);
+        result["all" + i] = list.childElementCount;
+        search.value = "sitka";
+        filterFonts();
+        result["sitka" + i] = matches.length;
+        search.value = "Segoe UI";
+        filterFonts();
+        list.children[highlighted].click();
+        result["selected" + i] = get(fc.dataset.key);
+      }
+      if (i === 2) {
+        pollPreview();
+        const frame = $("voteFrame"),
+          doc = frame.contentDocument;
+        result.pollHeight = frame.clientHeight;
+        result.pollOverflow =
+          doc.documentElement.scrollHeight - frame.clientHeight;
+        result.pollBackground = frame.contentWindow.getComputedStyle(
+          doc.documentElement,
+        ).backgroundColor;
+      }
       result["tab" + i] =
         document.querySelector("main").scrollWidth -
         document.querySelector("main").clientWidth;
