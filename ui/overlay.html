@@ -1,0 +1,18 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Twitch Ping</title>
+<style>body{margin:0;background:transparent;overflow:hidden}</style><div id="stack"></div><script>
+/*CHAT*/
+const layer=document.querySelector('#stack')
+let prev='',last=performance.now()
+function update(data){renderChat(layer,data.settings,data.messages)}
+async function refresh(){
+try{
+ const r=await fetch('/state',{cache:'no-store',signal:AbortSignal.timeout(2000)})
+ if(!r.ok)throw Error()
+ const raw=await r.text()
+ if(raw!==prev){const data=JSON.parse(raw);if(!data.settings.enabled)data.messages=[];update(data);prev=raw}
+ last=performance.now()
+}catch{if(performance.now()-last>2500){layer.replaceChildren();prev=''}}
+setTimeout(refresh,100)}
+if(location.protocol.startsWith('http'))refresh()
+else window.ipc.postMessage("desktop")
+</script></html>

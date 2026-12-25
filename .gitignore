@@ -1,0 +1,13 @@
+/target/
+/smoke/
+*.exe
+*.dll
+*.pem
+*.key
+*.zip
+*.bak
+*.pending
+*.manifest
+/twitchping.json
+/settings*.json
+*.patch.json
