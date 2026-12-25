@@ -82,6 +82,62 @@ fn chat_queue() {
     assert!(!c.busy())
 }
 #[test]
+fn five_samples_are_staggered_and_respect_capacity() {
+    let mut c = Chat::default();
+    let mut s = defaults()["overlay"].clone();
+    s["speed"] = json!(700);
+    c.start_test(&s, 0., "Demo".into());
+    for i in 0..5 {
+        let t = i as f64 * 0.8;
+        assert!(c.advance(&s, t));
+        assert!(!c.advance(&s, t + 0.4));
+        let view = c.view(&s);
+        let list = view["messages"].as_array().unwrap();
+        assert_eq!(list.len(), (i + 1).min(3));
+        assert_eq!(list.last().unwrap()["id"], i + 1);
+        assert_eq!(list.last().unwrap()["text"], s["sample_text"]);
+    }
+    assert!(!c.advance(&s, 4.1));
+    assert!(c.advance(&s, 14.));
+    assert!(!c.busy());
+}
+#[test]
+fn test_queue_restart_and_clear() {
+    let mut c = Chat::default();
+    let mut s = defaults()["overlay"].clone();
+    s["count"] = json!(1);
+    s["overflow"] = json!("Очередь");
+    c.add(&s, 0., "channel", "nick", "id", "Nick", "live");
+    c.start_test(&s, 0., "Demo".into());
+    for i in 0..5 {
+        c.advance(&s, i as f64);
+    }
+    assert_eq!(c.view(&s)["queued"], 5);
+    c.start_test(&s, 5., "Again".into());
+    c.advance(&s, 5.);
+    assert_eq!(c.view(&s)["queued"], 1);
+    assert_eq!(c.view(&s)["messages"][0]["text"], "live");
+    c.advance(&s, 10.);
+    assert_eq!(c.view(&s)["messages"][0]["user"], "Again");
+    c.clear();
+    c.advance(&s, 11.);
+    assert!(!c.busy());
+    assert_eq!(c.view(&s)["queued"], 0);
+}
+#[test]
+fn preview_only_samples_stay_local() {
+    let mut c = Chat::default();
+    let mut s = defaults()["overlay"].clone();
+    s["enabled"] = json!(false);
+    c.start_test(&s, 0., "Local".into());
+    c.advance(&s, 0.);
+    assert_eq!(c.view(&s)["messages"][0]["user"], "Local");
+    s["enabled"] = json!(true);
+    c.advance(&s, 1.);
+    assert!(!c.busy());
+    assert_eq!(c.view(&s)["messages"], json!([]));
+}
+#[test]
 fn age_and_resize() {
     let mut c = Chat::default();
     let mut s = defaults()["overlay"].clone();

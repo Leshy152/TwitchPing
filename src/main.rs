@@ -19,6 +19,7 @@ mod audio;
 mod download;
 mod irc;
 mod model;
+mod obs_start;
 mod platform;
 mod tray;
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
@@ -199,14 +200,8 @@ impl App {
                 send(web, "addChannel", json!(name))
             }
             "test" => {
-                if o["enabled"] != true && o["desktop_enabled"] != true {
-                    return Err("Включите вывод в OBS или на рабочий стол".into());
-                }
                 let name = channel(string(&s["channel"])).unwrap_or("Leshy".into());
-                for _ in 0..5 {
-                    self.chat
-                        .add(o, t, "", "", "", &name, string(&o["sample_text"]))
-                }
+                self.chat.start_test(o, t, name);
             }
             "clear" => self.chat.clear(),
             "sound" => audio::play(&self.player, s),
@@ -321,6 +316,12 @@ fn main() {
     .unwrap_or_default();
     let mut cfg = defaults();
     merge(&mut cfg, &data);
+    if data["overlay"]["stripe_color"].is_null() {
+        cfg["overlay"]["stripe_color"] = cfg["overlay"]["border_color"].clone();
+    }
+    if data["overlay"]["gradient_opacity"].is_null() {
+        cfg["overlay"]["gradient_opacity"] = cfg["overlay"]["opacity"].clone();
+    }
     let event_loop = EventLoopBuilder::<EventMsg>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     if data["overlay"]["nick_size"].is_null() && data["overlay"]["font_size"].is_number() {
@@ -532,6 +533,23 @@ fn main() {
                         }
                     }
                     EventMsg::Action(v) => {
+                        if v["cmd"] == "obsStart" || v["cmd"] == "ready" {
+                            let helper = std::env::current_exe()
+                                .unwrap()
+                                .with_file_name("TwitchPingUpdater.exe");
+                            if !test && v["cmd"] == "obsStart" {
+                                if let Some(on) = v["enabled"].as_bool() {
+                                    if let Err(reason) = obs_start::set(&helper, on) {
+                                        send(&web, "toast", json!(reason));
+                                    }
+                                }
+                            }
+                            send(
+                                &web,
+                                "obsStartChanged",
+                                json!(!test && obs_start::enabled(&helper)),
+                            );
+                        }
                         if test && v["cmd"] == "done" {
                             let mut report = v;
                             report["chat"] = json!(
@@ -684,6 +702,7 @@ fn main() {
                     if ready {
                         let state = json!({
                         "connected":app.connected,"status":app.status,
+                        "messages":chat["messages"],"testing":app.chat.testing(),
                         "queued":chat["queued"],"dropped":chat["dropped"]
                         });
                         send(&web, "statusUpdate", state);

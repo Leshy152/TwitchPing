@@ -82,14 +82,34 @@ struct Item {
     msg: V,
     time: f64,
 }
+struct TestRun {
+    user: String,
+    next: f64,
+    remaining: u8,
+    local_only: bool,
+}
 #[derive(Default)]
 pub struct Chat {
     active: VecDeque<Item>,
     pending: VecDeque<Item>,
     serial: u64,
     dropped: u64,
+    test: Option<TestRun>,
 }
 impl Chat {
+    pub fn start_test(&mut self, s: &V, t: f64, user: String) {
+        // Only the generated samples have an empty channel.
+        self.remove("", None, None);
+        self.test = Some(TestRun {
+            user,
+            next: t,
+            remaining: 5,
+            local_only: s["enabled"] != true && s["desktop_enabled"] != true,
+        });
+    }
+    pub fn testing(&self) -> bool {
+        self.test.is_some()
+    }
     pub fn remove(&mut self, ch: &str, id: Option<&str>, user: Option<&str>) {
         for q in [&mut self.active, &mut self.pending] {
             q.retain(|m| {
@@ -100,10 +120,45 @@ impl Chat {
         }
     }
     pub fn clear(&mut self) {
+        self.test = None;
         self.active.clear();
         self.pending.clear()
     }
     pub fn advance(&mut self, s: &V, t: f64) -> bool {
+        let mut changed = self.prune(s, t);
+        if let Some(mut run) = self.test.take() {
+            let local_only = s["enabled"] != true && s["desktop_enabled"] != true;
+            if run.local_only != local_only {
+                // Never send a local preview to a newly enabled output.
+                self.remove("", None, None);
+                self.prune(s, t);
+                return true;
+            }
+            if run.remaining > 0 && t >= run.next {
+                self.enqueue(s, t, "", "", "", &run.user, string(&s["sample_text"]));
+                run.remaining -= 1;
+                run.next = t + if s["animation"] == true {
+                    (num(&s["speed"]) / 1000. + 0.05).max(0.45)
+                } else {
+                    0.45
+                };
+                changed = true;
+            }
+            if run.remaining > 0
+                || self
+                    .active
+                    .iter()
+                    .chain(&self.pending)
+                    .any(|m| m.channel.is_empty())
+            {
+                self.test = Some(run);
+            } else {
+                changed = true;
+            }
+        }
+        changed
+    }
+    fn prune(&mut self, s: &V, t: f64) -> bool {
         let before = (self.active.len(), self.pending.len());
         self.active.retain(|m| t - m.time < num(&s["duration"]));
         let cap = (num(&s["count"]) as usize).clamp(1, 20);
@@ -133,6 +188,9 @@ impl Chat {
             return;
         }
         self.advance(s, t);
+        self.enqueue(s, t, ch, login, id, user, text);
+    }
+    fn enqueue(&mut self, s: &V, t: f64, ch: &str, login: &str, id: &str, user: &str, text: &str) {
         self.serial += 1;
         let m = Item {
             channel: ch.into(),
@@ -146,10 +204,10 @@ impl Chat {
         } else {
             self.active.push_back(m)
         }
-        self.advance(s, t);
+        self.prune(s, t);
     }
     pub fn busy(&self) -> bool {
-        !self.active.is_empty()
+        !self.active.is_empty() || self.testing()
     }
     pub fn view(&self, s: &V) -> V {
         json!({"settings":s,"messages":self.active.iter().map(|x|&x.msg).collect::<Vec<_>>(),"queued":self.pending.len(),"dropped":self.dropped})

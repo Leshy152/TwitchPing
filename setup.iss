@@ -42,3 +42,16 @@ Filename: "{app}\TwitchPingUpdater.exe"; Description: "Запустить Twitch
 Type: files; Name: "{app}\TwitchPing.bak"
 Type: files; Name: "{app}\TwitchPing.pending"
 Type: files; Name: "{app}\TwitchPing.patch.json"
+[Code]
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Cmd: String;
+begin
+  if CurUninstallStep = usUninstall then
+    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'TwitchPingOBS', Cmd) then
+      if CompareText(Cmd, ExpandConstant('"{app}\TwitchPingUpdater.exe" --obs')) = 0 then
+      begin
+        RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'TwitchPingOBS');
+        Sleep(2200);
+      end;
+end;

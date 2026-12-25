@@ -151,6 +151,13 @@ mod tests {
         assert_eq!(report["result"]["demo"], 6);
         assert_eq!(report["result"]["frame"], 2);
         let ui = &report["result"];
+        assert_eq!(ui["obsToggle"], true);
+        assert_eq!(ui["arrivals"], 5);
+        assert_eq!(ui["animated"], 5);
+        assert_eq!(ui["fits"], true);
+        assert_eq!(ui["order"], json!(["5", "4", "3"]));
+        assert_eq!(ui["palette"], json!([65, true, "#65efdb"]));
+        assert_eq!(ui["cancelAlpha"], 100);
         assert!(ui["fonts"].as_u64().unwrap() > 0);
         assert_eq!(ui["settingsOpen"], true);
         assert_eq!(ui["trayDefault"], true);

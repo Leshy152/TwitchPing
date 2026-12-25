@@ -23,6 +23,8 @@ fn err(e: impl std::fmt::Display) -> String {
 fn string(v: &V) -> &str {
     v.as_str().unwrap_or("")
 }
+mod obs_start;
+mod obs_watch;
 mod update;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -135,7 +137,17 @@ fn watch(exe: &std::path::Path, current: &str) -> Result<(), String> {
                 }
                 return Ok(());
             }
-            "quit" => return Ok(()),
+            "quit" => {
+                // Wait for OBS only after closing the GUI, never during upgrades.
+                let helper = std::env::current_exe().map_err(err)?;
+                if obs_start::enabled(&helper) {
+                    std::process::Command::new(helper)
+                        .arg("--obs-after-exit")
+                        .spawn()
+                        .map_err(err)?;
+                }
+                return Ok(());
+            }
             _ => {}
         }
     }
@@ -151,6 +163,14 @@ fn daily_interval_allows_immediate_commands() {
 }
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if let [_, mode] = args.as_slice() {
+        if mode == "--obs" || mode == "--obs-after-exit" {
+            if let Ok(exe) = app() {
+                obs_watch::wait(&exe, mode == "--obs-after-exit");
+            }
+            return;
+        }
+    }
     if let [_, mode, current] = args.as_slice() {
         if mode == "--watch" {
             if let Err(reason) = app().and_then(|p| watch(&p, current)) {

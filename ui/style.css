@@ -683,5 +683,25 @@ input[type="range"] {
   width: 12px;
 }
 #picker .field {
-  gap: 14px;
+  gap: 8px;
+}
+#picker input[type="number"] {
+  width: 76px;
+}
+#picker input[type="range"], .paletteRow select {
+  min-width: 0;
+}
+.paletteRow {
+  margin: 8px 0 14px;
+  gap: 6px;
+}
+.paletteRow select {
+  flex: 1;
+}
+#paletteName {
+  margin: 16px 0;
+}
+.swatch small {
+  margin-left: auto;
+  font: 12px "Segoe UI", sans-serif;
 }

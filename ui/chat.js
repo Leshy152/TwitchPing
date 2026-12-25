@@ -3,7 +3,14 @@ function renderChat(stack, s, list, preview = false) {
     right = s.position.startsWith("Справа"),
     bottom = s.position.endsWith("снизу");
   const center = s.position.startsWith("По центру");
-  const m = preview ? 0 : s.margin;
+  const m = s.margin;
+  const color = (part) => {
+    const bg = part === "background";
+    const hex = s[bg ? part : part + "_color"];
+    const opacity = s[bg ? "opacity" : part + "_opacity"];
+    return hex + Math.round(255 * Math.min(100, Math.max(0, opacity)) / 100)
+      .toString(16).padStart(2, "0");
+  };
   Object.assign(stack.style, {
     position: "absolute",
     display: "flex",
@@ -15,7 +22,7 @@ function renderChat(stack, s, list, preview = false) {
     fontFamily: fontStack(s.font_family),
     fontSize: px(s.font_size),
     fontWeight: s.weight,
-    color: s.text_color,
+    color: color("text"),
     lineHeight: s.line / 100,
     textAlign: { Слева: "left", "По центру": "center", Справа: "right" }[
       s.align
@@ -27,11 +34,6 @@ function renderChat(stack, s, list, preview = false) {
     bottom: bottom ? px(m) : "auto",
   });
   const messages = s.order === "Новые сверху" ? [...list].reverse() : list;
-  const bg = (color) =>
-    color +
-    Math.round((255 * s.opacity) / 100)
-      .toString(16)
-      .padStart(2, "0");
   const ids = new Set(messages.map((a) => String(a.id)));
   for (const el of [...stack.children])
     if (!ids.has(el.dataset.id)) el.remove();
@@ -66,7 +68,7 @@ function renderChat(stack, s, list, preview = false) {
       display: !s.show_nick ? "none" : s.inline ? "inline" : "block",
       fontSize: px(s.nick_size),
       fontWeight: s.nick_weight,
-      color: s.nick_color,
+      color: color("nick"),
     });
     Object.assign(el.style, {
       boxSizing: "border-box",
@@ -74,18 +76,19 @@ function renderChat(stack, s, list, preview = false) {
       whiteSpace: "pre-wrap",
       overflowWrap: "anywhere",
       background: s.gradient
-        ? "linear-gradient(120deg," +
-          bg(s.background) +
+        ? "linear-gradient(" + s.gradient_turn / 100 + "turn," +
+          color("background") +
           "," +
-          bg(s.gradient_color) +
+          color("gradient") +
           ")"
-        : bg(s.background),
-      border: s.border + "px solid " + s.border_color,
+        : color("background"),
+      border: s.border + "px solid " + color("border"),
+      borderLeftColor: color(s.stripe ? "stripe" : "border"),
       borderLeftWidth: px(s.stripe || s.border),
       padding: px(s.padding),
       borderRadius: px(s.radius),
-      boxShadow: s.shadow ? "0 3px " + px(s.shadow) + " #0008" : "none",
-      webkitTextStroke: s.outline + "px #000",
+      boxShadow: s.shadow ? "0 3px " + px(s.shadow) + " " + color("shadow") : "none",
+      webkitTextStroke: s.outline + "px " + color("outline"),
       paintOrder: "stroke fill",
     });
     if (stack.children[i] !== el)

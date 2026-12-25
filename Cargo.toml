@@ -1,6 +1,6 @@
 [package]
 name="twitch-ping"
-version="1.2.0"
+version="1.2.1"
 default-run="TwitchPing"
 edition="2024"
 
@@ -25,7 +25,7 @@ native-tls="0.2"
 tiny_http="0.12"
 serde_json="1"
 rfd={version="0.15",default-features=false}
-windows-sys={version="0.61",features=["Win32_Media_Audio","Win32_UI_WindowsAndMessaging","Win32_Graphics_Gdi","Win32_System_SystemInformation","Win32_UI_Shell","Win32_Security","Win32_System_Threading","Win32_System_LibraryLoader","Win32_UI_Input_KeyboardAndMouse"]}
+windows-sys={version="0.61",features=["Win32_Media_Audio","Win32_UI_WindowsAndMessaging","Win32_Graphics_Gdi","Win32_System_SystemInformation","Win32_UI_Shell","Win32_Security","Win32_System_Threading","Win32_System_LibraryLoader","Win32_UI_Input_KeyboardAndMouse","Win32_System_Registry","Win32_System_Diagnostics_ToolHelp","Win32_System_RemoteDesktop"]}
 [profile.release]
 strip=true
 

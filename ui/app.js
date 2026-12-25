@@ -6,6 +6,8 @@ let cfg,
   lastPoll,
   connected = false,
   statuses = {},
+  messages = [],
+  testing = false,
   timer,
   frameReady = false;
 const post = (v) => window.ipc.postMessage(JSON.stringify(v));
@@ -70,7 +72,7 @@ function fields(scope, entries) {
           limits +
           ">";
       } else if (type === "color")
-        html = '<button class="swatch"' + attr + "><i></i><b></b></button>";
+        html = '<button class="swatch"' + attr + "><i></i><b></b><small></small></button>";
       else if (Array.isArray(type))
         html =
           "<select" +
@@ -169,6 +171,10 @@ function copyUrl(b) {
 function openSettings() {
   if (!$("preferences").open) $("preferences").showModal();
 }
+function obsStartChanged(on) {
+  $("obsStart").checked = on;
+  $("obsStart").disabled = false;
+}
 function trayChanged(value) {
   cfg.close_to_tray = value;
   paint($("closeToTray"));
@@ -259,16 +265,24 @@ function init(data) {
     ) +
     group(
       "Цвета и эффекты",
+      '<div class="row paletteRow"><select id="palettes" aria-label="Мои палитры" onchange="applyPalette()"></select>' +
+      btn("Сохранить…", "editPalette()") +
+      btn("Удалить", "editPalette(true)", "link", "removePalette") +
+      "</div>" +
       o(
         fg,
         col("nick_color", "Ник"),
         bg,
         sw("gradient", "Градиент"),
         col("gradient_color", "Второй цвет"),
+        num("gradient_turn", "Поворот, %", 0, 100, 0.01),
         col("border_color", "Цвет рамки"),
         num("border", "Рамка, px", 0, 10),
+        col("stripe_color", "Цвет полосы"),
         num("stripe", "Полоса слева", 0, 16),
+        col("shadow_color", "Цвет тени"),
         num("shadow", "Тень, px", 0, 36),
+        col("outline_color", "Цвет обводки"),
         num("outline", "Обводка букв", 0, 4, 0.5),
       ),
     ) +
@@ -306,8 +320,8 @@ function init(data) {
     "</div>" +
     o(["sample_text", "Пример"]) +
     '<div class="actions">' +
-    btn("Тест 5 сообщений", "act('test')") +
-    btn("Очистить", "act('clear')") +
+    btn("Тест 5 сообщений", "act('test')", "", "testChat") +
+    btn("Очистить", "act('clear')", "", "clearChat") +
     '</div><p id="queue"></p></article>' +
     links() +
     "</aside></section>" +
@@ -402,6 +416,7 @@ function init(data) {
   $("version").onclick = $("update").onclick = () => act("check");
   $$("button.urlButton").forEach((b) => (b.disabled = !obs));
   devices(data);
+  listPalettes();
   bind();
   $("closeToTray").addEventListener("change", () => act("save"));
   sync();
@@ -410,6 +425,7 @@ function init(data) {
   new ResizeObserver(() => {
     preview();
   }).observe($("scene"));
+  document.fonts.addEventListener("loadingdone", preview);
   if (window.smoke) setTimeout(smokeTest, 600);
 }
 function devices(d) {
@@ -435,8 +451,10 @@ function paint(el) {
     el.firstChild.textContent = val;
     el.title = val;
   } else if (el.classList.contains("swatch")) {
+    const opacity = opacityKey(el.dataset.key);
     el.firstChild.style.background = val;
-    el.lastChild.textContent = val.toUpperCase();
+    el.children[1].textContent = val.toUpperCase();
+    el.lastChild.textContent = opacity ? get(opacity) + "%" : "";
   } else el.value = Array.isArray(val) ? val.join("\n") : val;
 }
 function sync() {
@@ -470,6 +488,7 @@ function bind() {
         }
         if (key.endsWith("font_family") && !value.trim()) return;
         put(key, key === "voting.options" ? value.split("\n") : value);
+        if (key === "overlay.opacity") paint(document.querySelector('[data-key="overlay.background"]'));
         $$('[data-key="' + key + '"]').forEach((x) => {
           if (el !== x) paint(x);
         });
@@ -480,6 +499,8 @@ function bind() {
       if (el.disabled || el.closest("fieldset:disabled")) return;
       e.preventDefault();
       put(key, get(key, defaults));
+      const alpha = opacityKey(key);
+      if (alpha) put(alpha, get(alpha, defaults));
       sync();
       changed();
       toast("Параметр сброшен");
@@ -531,16 +552,10 @@ function resetGroup(which) {
 function preset(name) {
   const x = cfg.overlay;
   for (const key of [
-    "background",
-    "text_color",
-    "nick_color",
-    "border_color",
-    "gradient",
-    "gradient_color",
+    ...paletteKeys(),
     "radius",
     "shadow",
     "stripe",
-    "opacity",
     "padding",
     "border",
     "inline",
@@ -549,6 +564,8 @@ function preset(name) {
   ])
     x[key] = defaults.overlay[key];
   Object.assign(x, presets[name]);
+  x.stripe_color = x.border_color;
+  x.gradient_opacity = x.opacity;
   sync();
   changed();
 }
@@ -592,6 +609,12 @@ function channels() {
   );
 }
 function statusUpdate(v) {
+  if (testing !== v.testing || messages.length !== v.messages.length ||
+      messages.some((m, i) => m.id !== v.messages[i].id)) {
+    messages = v.messages;
+    testing = v.testing;
+    preview();
+  }
   connected = v.connected;
   $("channel").disabled = connected;
   $("connect").textContent = connected ? "Отключиться" : "Подключиться";
@@ -676,17 +699,27 @@ function preview() {
       .replace(/^.*twitch\.tv\//i, "")
       .replace(/^#/, "")
       .split(/[/?#]/)[0] || "Leshy";
+  const stack = $("stack");
+  const sample = !testing && !messages.length;
+  const restoring = sample && stack.firstElementChild &&
+    stack.firstElementChild.dataset.id !== "sample";
+  renderChat(stack, restoring ? { ...s, animation: false } : s,
+    sample ? [{ id: "sample", user, text: s.sample_text }] : messages, true);
+  // Measure at the actual overlay width. Reserve the whole test stack up
+  // front so the view doesn't zoom out on each successive arrival.
+  const slots = testing ? Math.min(5, s.count) : 1;
+  const fullHeight = (stack.firstElementChild?.offsetHeight || 0) * slots +
+    (slots - 1) * s.gap;
   const k = Math.min(
     1,
-    (w - 36) / (s.width + s.margin * 2),
-    h / (130 + 2 * s.margin),
+    Math.max(1, w - 36) / (s.width + s.margin * 2),
+    h / (Math.max(1, stack.offsetHeight, fullHeight) + 2 * s.margin + 2),
   );
   Object.assign($("canvas").style, {
     width: w / k + "px",
     height: h / k + "px",
     transform: "scale(" + k + ")",
   });
-  renderChat($("stack"), s, [{ id: 1, user, text: s.sample_text }]);
   $("scale").textContent =
     "Масштаб " + Math.round(k * 100) + "%  ·  " + s.width + " px";
 }
