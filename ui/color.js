@@ -131,6 +131,12 @@ function pick(key) {
 function smokeTest() {
   try {
     const result = { width: innerWidth, height: innerHeight, obs };
+    result.update = $("update").innerText.trim();
+    result.version = $("version").innerText;
+    result.bound = typeof $("update").onclick === "function";
+    checking(true);
+    result.checking = $("update").disabled;
+    checking(false);
     result.fonts = fontNames.length;
     result.overflows = [];
     for (let i = 0; i < 4; i++) {

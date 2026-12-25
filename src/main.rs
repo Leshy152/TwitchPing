@@ -328,7 +328,7 @@ fn main() {
         proxy: proxy.clone(),
     };
     let win = WindowBuilder::new()
-        .with_title("Twitch Ping")
+        .with_title(format!("Twitch Ping {}", update::VERSION))
         .with_theme(Some(tao::window::Theme::Dark))
         .with_inner_size(LogicalSize::new(
             if test {
@@ -454,11 +454,21 @@ fn main() {
                             last_poll = V::Null
                         }
                         if v["cmd"] == "check" {
-                            if let Some(tx) = &monitor {
-                                if tx.try_send(()).is_ok() {
-                                    requested = true;
-                                    send(&web, "updateLabel", json!("Проверка…"))
+                            if pending {
+                                send(
+                                    &web,
+                                    "toast",
+                                    json!("Патч загружен. Установка после голосования."),
+                                );
+                            } else if let Some(tx) = &monitor {
+                                if matches!(
+                                    tx.try_send(()),
+                                    Err(std::sync::mpsc::TrySendError::Disconnected(_))
+                                ) {
+                                    monitor = Some(update::monitor(proxy.clone()));
                                 }
+                                requested = true;
+                                send(&web, "checking", json!(true))
                             } else {
                                 send(
                                     &web,
@@ -478,7 +488,7 @@ fn main() {
                         let label = match result {
                             Ok(Some(v)) => {
                                 pending = true;
-                                format!("v{v} · установка после голосования")
+                                format!("{version} → v{v} после голосования")
                             }
                             Ok(None) => {
                                 if requested {
@@ -494,6 +504,7 @@ fn main() {
                             }
                         };
                         requested = false;
+                        send(&web, "checking", json!(false));
                         send(&web, "updateLabel", json!(label))
                     }
                 }
@@ -506,7 +517,14 @@ fn main() {
                             *flow = ControlFlow::Exit;
                             return;
                         }
-                        Err(e) => send(&web, "toast", json!(e)),
+                        Err(e) => {
+                            send(
+                                &web,
+                                "toast",
+                                json!(format!("Не удалось установить обновление. {e}")),
+                            );
+                            send(&web, "updateLabel", json!(version));
+                        }
                     }
                 }
                 dirty |= app.chat.advance(&app.cfg["overlay"], t);

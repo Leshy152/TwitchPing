@@ -225,6 +225,10 @@ mod tests {
         assert_eq!(report["result"]["frame"], 2);
         let ui = &report["result"];
         assert!(ui["fonts"].as_u64().unwrap() > 0);
+        assert_eq!(ui["update"], "Обновить");
+        assert_eq!(ui["version"], format!("v{VERSION}"));
+        assert_eq!(ui["bound"], true);
+        assert_eq!(ui["checking"], true);
         assert_eq!(ui["fonts"], ui["all0"]);
         assert_eq!(ui["fonts"], ui["all2"]);
         assert_eq!(ui["selected0"], "Segoe UI");

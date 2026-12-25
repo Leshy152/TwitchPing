@@ -448,8 +448,35 @@ footer button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#update {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 120px;
+  padding: 6px 12px;
+  background: #294fb7;
+  border-color: #4063bd;
+  font-weight: 600;
+}
+#update:hover {
+  background: #335fd1;
+}
+#update:disabled {
+  opacity: 0.85;
+}
+#update[aria-busy="true"] svg {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 #version {
-  max-width: 42%;
+  min-width: 0;
+  flex-shrink: 1;
+  max-width: min(35%, calc(100% - 370px));
   overflow: hidden;
   text-overflow: ellipsis;
 }

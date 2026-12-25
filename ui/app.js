@@ -392,7 +392,7 @@ function init(data) {
   $("channel").dataset.key = "channel";
   $("connect").onclick = () => act("toggle");
   $("save").onclick = () => act("save");
-  $("version").onclick = () => act("check");
+  $("version").onclick = $("update").onclick = () => act("check");
   $$("button.urlButton").forEach((b) => (b.disabled = !obs));
   devices(data);
   bind();
