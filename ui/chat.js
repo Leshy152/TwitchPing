@@ -17,7 +17,6 @@ function renderChat(stack, s, list, preview = false) {
     flexDirection: "column",
     width: px(s.width),
     maxWidth: preview ? "none" : "calc(100% - " + 2 * m + "px)",
-    maxHeight: preview ? "none" : "calc(100% - " + 2 * m + "px)",
     gap: px(s.gap),
     fontFamily: fontStack(s.font_family),
     fontSize: px(s.font_size),
@@ -30,8 +29,10 @@ function renderChat(stack, s, list, preview = false) {
     right: right ? px(m) : "auto",
     left: center ? "50%" : right ? "auto" : px(m),
     transform: center ? "translateX(-50%)" : "none",
-    top: bottom ? "auto" : px(m),
-    bottom: bottom ? px(m) : "auto",
+    top: preview && bottom ? "auto" : px(m),
+    bottom: !preview || bottom ? px(m) : "auto",
+    // Keep the first lines visible if the stack is taller than the output.
+    justifyContent: bottom && !preview ? "safe flex-end" : "flex-start",
   });
   const messages = s.order === "Новые сверху" ? [...list].reverse() : list;
   const ids = new Set(messages.map((a) => String(a.id)));
@@ -73,7 +74,8 @@ function renderChat(stack, s, list, preview = false) {
     Object.assign(el.style, {
       boxSizing: "border-box",
       flexShrink: 0,
-      whiteSpace: "pre-wrap",
+      minWidth: 0,
+      whiteSpace: "break-spaces",
       overflowWrap: "anywhere",
       background: s.gradient
         ? "linear-gradient(" + s.gradient_turn / 100 + "turn," +

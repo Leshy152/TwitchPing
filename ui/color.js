@@ -215,6 +215,30 @@ function pick(key) {
 function smokeTest() {
   try {
     const result = { width: innerWidth, height: innerHeight, obs };
+    const viewport = document.createElement("div");
+    const layer = document.createElement("div");
+    Object.assign(viewport.style, {
+      position: "absolute", width: "220px", height: "180px", visibility: "hidden",
+    });
+    viewport.append(layer);
+    document.body.append(viewport);
+    const output = { ...cfg.overlay, position: "Справа снизу", animation: false };
+    result.longChatWrap = [
+      "Длинное сообщение от зрителя ".repeat(12),
+      "https://example.com/" + "abc".repeat(120),
+    ].every((text) => {
+      renderChat(layer, output, [{ id: 1, user: "Viewer", text }]);
+      const card = layer.firstElementChild;
+      const range = document.createRange();
+      range.selectNodeContents(card.lastElementChild);
+      const lines = [...range.getClientRects()];
+      const bounds = card.getBoundingClientRect();
+      return lines.length > 1 &&
+        lines.every((line) => line.left >= bounds.left && line.right <= bounds.right) &&
+        bounds.height > viewport.clientHeight &&
+        Math.abs(bounds.top - viewport.getBoundingClientRect().top - output.margin) < 1;
+    });
+    viewport.remove();
     result.update = $("update").innerText.trim();
     result.version = $("version").innerText;
     result.bound = typeof $("update").onclick === "function";
